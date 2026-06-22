@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>HEA Intelligence Platform</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #080c16;
+  --surface: #0d1221;
+  --card: #0d1221;
+  --border: #1e293b;
+  --border2: #263044;
+  --cyan: #22d3c8;
+  --amber: #f59e0b;
+  --sage: #86efac;
+  --rose: #fb7185;
+  --text: #e2e8f0;
+  --muted: #64748b;
+  --mono: 'Space Mono', monospace;
+  --sans: 'Space Grotesk', sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); font-family: var(--sans); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+
+/* STARS EFFECT */
+#stars { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.star { position: absolute; background: white; border-radius: 50%; animation: twinkle var(--d, 3s) ease-in-out infinite alternate; opacity: 0; }
+@keyframes twinkle { from { opacity: 0; } to { opacity: var(--op, 0.6); } }
+
+/* HEADER */
+.header { position: relative; padding: 3rem 2rem 2.2rem; text-align: center; overflow: hidden; }
+.lattice-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.25; pointer-events: none; }
+.header-content { position: relative; z-index: 2; }
+.eyebrow { font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.22em; color: var(--cyan); text-transform: uppercase; margin-bottom: 0.8rem; opacity: 0.8; }
+.header-title { font-size: clamp(1.9rem, 4vw, 2.8rem); font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; }
+.header-title span { background: linear-gradient(135deg, var(--cyan), #67e8f9, var(--sage)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.header-sub { margin-top: 0.5rem; font-size: 0.9rem; color: var(--muted); }
+
+/* SHELL */
+.shell { max-width: 1280px; margin: 0 auto; padding: 0 2rem 4rem; position: relative; z-index: 1; }
+
+/* NAV */
+.nav { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 5px; margin-bottom: 2rem; }
+.nav-btn { flex: 1; padding: 0.65rem 1rem; border-radius: 8px; border: none; background: transparent; font-family: var(--sans); font-size: 0.88rem; font-weight: 600; color: var(--muted); cursor: pointer; transition: all 0.2s; }
+.nav-btn:hover { color: var(--text); background: var(--border); }
+.nav-btn.active { background: rgba(34, 211, 200, 0.08); color: var(--cyan); border: 1px solid rgba(34, 211, 200, 0.3); box-shadow: 0 0 20px rgba(34, 211, 200, 0.08); }
+
+/* PAGE STATE */
+.page { display: none; }
+.page.active { display: block; }
+
+/* SECTION LABEL */
+.section-label { font-family: var(--mono); font-size: 0.65rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); margin-bottom: 1.4rem; display: flex; align-items: center; gap: 10px; }
+.section-label::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--border2), transparent); }
+
+/* CARD */
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.6rem; position: relative; overflow: hidden; margin-bottom: 1.25rem; }
+.card::before { content: ''; position: absolute; inset: 0; border-radius: 12px; background: radial-gradient(ellipse at 0% 0%, rgba(34,211,200,0.04), transparent 60%); pointer-events: none; }
+.card-title { font-family: var(--mono); font-size: 0.65rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 1.2rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border); }
+
+/* GRID */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+
+/* FORM */
+.form-group { margin-bottom: 1.1rem; }
+.form-label { display: block; font-family: var(--mono); font-size: 0.65rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.4rem; }
+.form-input, .form-select { width: 100%; background: #07090f; border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--mono); font-size: 0.9rem; padding: 0.6rem 0.85rem; outline: none; transition: border-color 0.2s, box-shadow 0.2s; appearance: none; }
+.form-input:focus, .form-select:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34, 211, 200, 0.1); }
+.form-select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2364748b' fill='none' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 2rem; }
+.form-select option { background: #0d1221; }
+
+/* SLIDERS */
+.slider-row { display: flex; align-items: center; gap: 12px; margin-bottom: 0.85rem; }
+.slider-el { font-family: var(--mono); font-size: 0.78rem; color: var(--cyan); width: 32px; flex-shrink: 0; }
+input[type=range] { flex: 1; -webkit-appearance: none; background: var(--border); height: 4px; border-radius: 2px; outline: none; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: var(--cyan); border-radius: 50%; box-shadow: 0 0 8px var(--cyan); cursor: pointer; }
+.slider-val { font-family: var(--mono); font-size: 0.88rem; color: var(--text); width: 36px; text-align: right; }
+
+/* RUN BUTTON */
+.run-btn { width: 100%; padding: 0.88rem 2rem; background: linear-gradient(135deg, #0e3a3a, #0e2a33); border: 1px solid rgba(34, 211, 200, 0.3); border-radius: 10px; color: var(--cyan); font-family: var(--sans); font-size: 0.95rem; font-weight: 700; cursor: pointer; letter-spacing: 0.03em; transition: all 0.2s; box-shadow: 0 0 24px rgba(34, 211, 200, 0.08); margin-top: 1rem; }
+.run-btn:hover { background: linear-gradient(135deg, #0f4040, #0f3040); box-shadow: 0 0 36px rgba(34, 211, 200, 0.18); transform: translateY(-1px); }
+.run-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+/* KPI CARDS */
+.kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.3rem 1.5rem; position: relative; overflow: hidden; }
+.kpi-accent { position: absolute; top: 0; left: 0; right: 0; height: 2px; border-radius: 12px 12px 0 0; }
+.kpi-label { font-family: var(--mono); font-size: 0.65rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.55rem; }
+.kpi-val { font-family: var(--mono); font-size: 1.9rem; font-weight: 700; line-height: 1; }
+.kpi-unit { font-size: 0.8rem; color: var(--muted); margin-left: 3px; }
+.kpi-tag { display: inline-block; margin-top: 0.5rem; font-size: 0.65rem; font-weight: 700; padding: 3px 12px; border-radius: 20px; font-family: var(--mono); text-transform: uppercase; }
+.tag-low { background: rgba(134, 239, 172, 0.08); color: var(--sage); border: 1px solid rgba(134, 239, 172, 0.2); }
+.tag-mid { background: rgba(245, 158, 11, 0.08); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.2); }
+.tag-high { background: rgba(251, 113, 133, 0.08); color: var(--rose); border: 1px solid rgba(251, 113, 133, 0.2); }
+
+/* PASSIVATING BADGES */
+.film-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 1rem; }
+.film-pill { background: rgba(34, 211, 200, 0.06); border: 1px solid rgba(34, 211, 200, 0.18); border-radius: 8px; padding: 6px 14px; font-family: var(--mono); font-size: 0.75rem; color: var(--cyan); }
+
+/* EXPERT CALLOUT */
+.assessment { background: linear-gradient(135deg, rgba(34, 211, 200, 0.04), rgba(34, 211, 200, 0.01)); border: 1px solid rgba(34, 211, 200, 0.12); border-left: 3px solid var(--cyan); border-radius: 8px; padding: 1.2rem 1.4rem; font-size: 0.88rem; line-height: 1.7; color: #94a3b8; }
+
+/* SPINNER */
+.spinner-wrap { display: none; align-items: center; gap: 12px; padding: 1rem 0; justify-content: center; }
+.spinner-wrap.show { display: flex; }
+.spinner { width: 20px; height: 20px; border: 2px solid var(--border2); border-top-color: var(--cyan); border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner-txt { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+
+/* EMPTY STATE */
+.empty { text-align: center; padding: 5rem 2rem; background: var(--card); border: 1px dashed var(--border); border-radius: 12px; }
+.empty-icon { font-size: 3rem; margin-bottom: 1rem; }
+.empty h3 { font-size: 1.05rem; margin-bottom: 0.5rem; color: var(--text); }
+.empty p { font-size: 0.85rem; color: var(--muted); }
+
+/* DIVIDER */
+hr { border: none; border-top: 1px solid var(--border); margin: 1.8rem 0; }
+
+/* DOWNLOAD BUTTON */
+.dl-link { display: inline-flex; align-items: center; gap: 8px; margin-top: 1rem; padding: 10px 24px; background: linear-gradient(135deg, #0e3a3a, #0e2a33); border: 1px solid rgba(34, 211, 200, 0.3); border-radius: 8px; color: var(--cyan); font-family: var(--sans); font-size: 0.88rem; font-weight: 700; text-decoration: none; transition: background 0.2s; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+.dl-link:hover { background: linear-gradient(135deg, #0f4040, #0f3040); }
+
+/* CHART HEIGHTS */
+.chart-wrap { height: 260px; position: relative; }
+
+@media(max-width:768px) {
+  .grid-2 { grid-template-columns: 1fr; }
+  .grid-4 { grid-template-columns: 1fr 1fr; }
+  .shell { padding: 0 1rem 3rem; }
+}
+</style>
+</head>
+<body>
+
+<div id="stars"></div>
+
+<!-- HEADER -->
+<div class="header">
+  <canvas class="lattice-canvas" id="latticeCanvas"></canvas>
+  <div class="header-content">
+    <div class="eyebrow">⚗ Materials Intelligence · v2.0</div>
+    <h1 class="header-title">HEA <span>Intelligence</span> Platform</h1>
+    <p class="header-sub">AI-powered yield strength prediction & physics-informed corrosion analysis for High-Entropy Alloys</p>
+  </div>
+</div>
+
+<div class="shell">
+
+  <!-- NAVIGATION -->
+  <nav class="nav">
+    <button class="nav-btn active" onclick="setPage('input',this)">🧪 Alloy Design</button>
+    <button class="nav-btn" id="nav-results" onclick="setPage('results',this)">📊 Prediction Results</button>
+    <button class="nav-btn" onclick="setPage('data',this)">🔬 Dataset Analytics</button>
+  </nav>
+
+  <!-- PAGE 1: INPUT -->
+  <div class="page active" id="page-input">
+    <div class="section-label">Alloy Configuration</div>
+    <div class="grid-2">
+      <!-- LEFT -->
+      <div class="card">
+        <div class="card-title">⚙ System Parameters</div>
+        <div class="form-group">
+          <label class="form-label">Chemical Formula</label>
+          <input class="form-input" id="formula" value="Al1Co1Cr1Fe1Ni1" placeholder="e.g. Al1Co1Cr1Fe1Ni1" oninput="updateSliders()">
+        </div>
+        <div class="grid-2" style="gap:1rem">
+          <div class="form-group">
+            <label class="form-label">Temperature (°C)</label>
+            <input class="form-input" id="temp" type="number" value="25" min="0" max="2000">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Grain Size (μm)</label>
+            <input class="form-input" id="grain" type="number" value="50" min="0.1" max="5000">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Processing Method</label>
+          <select class="form-select" id="proc">
+            <option>CAST</option>
+            <option>ANNEAL</option>
+            <option>FORGED</option>
+            <option>OTHER</option>
+          </select>
+        </div>
+      </div>
+      <!-- RIGHT: SLIDERS -->
+      <div class="card">
+        <div class="card-title">🎚 Composition Fine-Tune</div>
+        <div id="sliders-container"><p style="color:var(--muted);font-size:0.83rem">Enter a valid formula to see sliders.</p></div>
+      </div>
+    </div>
+
+    <div class="spinner-wrap" id="spinner">
+      <div class="spinner"></div>
+      <span class="spinner-txt">Running ML prediction engine…</span>
+    </div>
+
+    <button class="run-btn" id="run-btn" onclick="runPrediction()">⚡ Run Prediction Engine</button>
+  </div>
+
+  <!-- PAGE 2: RESULTS -->
+  <div class="page" id="page-results">
+    <div id="results-empty" class="empty">
+      <div class="empty-icon">⚗️</div>
+      <h3>No prediction yet</h3>
+      <p>Go to <strong>Alloy Design</strong> and click <em>Run Prediction Engine</em>.</p>
+    </div>
+    <div id="results-content" style="display:none">
+      <div class="section-label">Prediction Output</div>
+      <div class="grid-4" id="kpi-grid"></div>
+      <hr>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">🧪 Normalised Composition</div>
+          <div class="chart-wrap"><canvas id="pieChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">📡 Physical Properties Radar</div>
+          <div class="chart-wrap"><canvas id="radarChart"></canvas></div>
+        </div>
+      </div>
+      <hr>
+      <div class="card">
+        <div class="card-title">🛡 Passive Film Analysis</div>
+        <div class="film-grid" id="r-films"></div>
+        <div id="r-films-detail" style="color:var(--muted);font-size:0.83rem;line-height:1.7"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">📝 Expert Materials Assessment</div>
+        <div class="assessment" id="r-assessment"></div>
+        <a class="dl-link" id="dl-link" href="#" download="HEA_Report.md">📥 Download Engineering Report (.md)</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 3: DATA -->
+  <div class="page" id="page-data">
+    <div class="section-label">Dataset Exploratory Analytics</div>
+    <div class="grid-2">
+      <div class="card"><div class="card-title">VEC vs Yield Strength</div><div class="chart-wrap"><canvas id="chart-vec"></canvas></div></div>
+      <div class="card"><div class="card-title">Temperature vs Yield Strength</div><div class="chart-wrap"><canvas id="chart-temp"></canvas></div></div>
+    </div>
+    <div class="grid-2" style="margin-top:1.25rem">
+      <div class="card"><div class="card-title">Yield Strength Distribution</div><div class="chart-wrap"><canvas id="chart-hist"></canvas></div></div>
+      <div class="card"><div class="card-title">Mixing Entropy vs Yield Strength</div><div class="chart-wrap"><canvas id="chart-entropy"></canvas></div></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── STARFIELD EFFECT ──
+(function(){
+  const c=document.getElementById('stars');
+  for(let i=0;i<100;i++){
+    const s=document.createElement('div'); s.className='star';
+    const sz=Math.random()*1.8+0.4;
+    s.style.cssText=`width:${sz}px;height:${sz}px;top:${Math.random()*100}%;left:${Math.random()*100}%;--d:${(Math.random()*4+2).toFixed(1)}s;--op:${(Math.random()*0.5+0.1).toFixed(2)};animation-delay:${(Math.random()*5).toFixed(1)}s`;
+    c.appendChild(s);
+  }
+})();
+
+// ── LATTICE ANIMATION ──
+(function(){
+  const cv=document.getElementById('latticeCanvas'),ctx=cv.getContext('2d');
+  let nodes=[],W,H,t=0;
+  function resize(){
+    W=cv.width=cv.offsetWidth; H=cv.height=cv.offsetHeight; nodes=[];
+    const cols=Math.ceil(W/90)+1,rows=Math.ceil(H/70)+1;
+    for(let r=0;r<rows;r++) for(let c=0;c<cols;c++)
+      nodes.push({bx:c*90,by:r*70,phase:Math.random()*Math.PI*2,amp:4+Math.random()*6});
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H); t+=0.012;
+    const pts=nodes.map(n=>({x:n.bx+Math.sin(t+n.phase)*n.amp,y:n.by+Math.cos(t*0.7+n.phase)*n.amp*0.6}));
+    ctx.strokeStyle='rgba(34,211,200,0.18)'; ctx.lineWidth=0.8;
+    pts.forEach(p=>{
+      const col=Math.round(p.x/90),row=Math.round(p.y/70);
+      const right=pts.find(q=>Math.round(q.x/90)===col+1&&Math.round(q.y/70)===row);
+      const below=pts.find(q=>Math.round(q.x/90)===col&&Math.round(q.y/70)===row+1);
+      if(right){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(right.x,right.y);ctx.stroke();}
+      if(below){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(below.x,below.y);ctx.stroke();}
+    });
+    pts.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,2,0,Math.PI*2);ctx.fillStyle='rgba(34,211,200,0.35)';ctx.fill();});
+    requestAnimationFrame(draw);
+  }
+  resize(); draw(); window.addEventListener('resize',resize);
+})();
+
+// ── NAVIGATION ──
+function setPage(id,btn){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  if(btn) btn.classList.add('active');
+  if(id==='data') renderAnalytics();
+}
+
+// ── PARSE FORMULA ──
+function parseFormula(f){
+  const rx=/([A-Z][a-z]?)(\d*\.?\d*)/g; let m,comp={};
+  while((m=rx.exec(f))!==null) if(m[1]) comp[m[1]]=parseFloat(m[2]||'1');
+  return Object.keys(comp).length>0?comp:null;
+}
+
+// ── SLIDERS ──
+function updateSliders(){
+  const comp=parseFormula(document.getElementById('formula').value);
+  const c=document.getElementById('sliders-container');
+  if(!comp){c.innerHTML='<p style="color:var(--muted);font-size:0.83rem">Invalid formula.</p>';return;}
+  c.innerHTML='';
+  Object.entries(comp).forEach(([el,val])=>{
+    const id='sl_'+el,vid='sv_'+el;
+    const v=Math.min(2,val).toFixed(2);
+    c.innerHTML+=`<div class="slider-row">
+      <div class="slider-el">${el}</div>
+      <input type="range" min="0" max="2" step="0.05" value="${v}" id="${id}"
+        oninput="document.getElementById('${vid}').textContent=parseFloat(this.value).toFixed(2)">
+      <div class="slider-val" id="${vid}">${v}</div>
+    </div>`;
+  });
+}
+updateSliders();
+
+// ── RUN PREDICTION (AJAX) ──
+function runPrediction(){
+  const formula=document.getElementById('formula').value.trim();
+  const comp=parseFormula(formula);
+  if(!comp){alert('Invalid formula format');return;}
+
+  Object.keys(comp).forEach(el=>{
+    const sl=document.getElementById('sl_'+el);
+    if(sl) comp[el]=parseFloat(sl.value);
+  });
+
+  const payload={
+    formula, comp,
+    temp:  parseFloat(document.getElementById('temp').value)||25,
+    grain: parseFloat(document.getElementById('grain').value)||50,
+    proc:  document.getElementById('proc').value
+  };
+
+  document.getElementById('spinner').classList.add('show');
+  document.getElementById('run-btn').disabled=true;
+
+  fetch('/api/predict', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+  .then(res => {
+    if (!res.ok) throw new Error('Prediction request failed');
+    return res.json();
+  })
+  .then(data => {
+    document.getElementById('spinner').classList.remove('show');
+    document.getElementById('run-btn').disabled=false;
+    renderResults(data);
+    setPage('results', document.getElementById('nav-results'));
+  })
+  .catch(err => {
+    document.getElementById('spinner').classList.remove('show');
+    document.getElementById('run-btn').disabled=false;
+    alert(err.message);
+  });
+}
+
+// ── RENDER RESULTS ──
+let pieInst=null, radarInst=null;
+const PALETTE=['#22d3c8','#f59e0b','#86efac','#fb7185','#818cf8','#fda4af','#67e8f9'];
+
+function renderResults(r){
+  const riskCls=r.corr>=65?'tag-low':r.corr>=40?'tag-mid':'tag-high';
+  document.getElementById('kpi-grid').innerHTML=`
+    <div class="kpi"><div class="kpi-accent" style="background:linear-gradient(90deg,transparent,#22d3c8,transparent);box-shadow:0 0 12px #22d3c8"></div>
+      <div class="kpi-label">Yield Strength</div><div class="kpi-val">${r.ys.toLocaleString()}<span class="kpi-unit">MPa</span></div></div>
+    <div class="kpi"><div class="kpi-accent" style="background:linear-gradient(90deg,transparent,#f59e0b,transparent);box-shadow:0 0 12px #f59e0b"></div>
+      <div class="kpi-label">Corrosion Score</div><div class="kpi-val">${r.corr.toFixed(1)}<span class="kpi-unit">/100</span></div>
+      <span class="kpi-tag ${riskCls}">${r.risk}</span></div>
+    <div class="kpi"><div class="kpi-accent" style="background:linear-gradient(90deg,transparent,#86efac,transparent)"></div>
+      <div class="kpi-label">Crystal Phase</div><div class="kpi-val" style="font-size:1.15rem;padding-top:4px">${r.phase}</div></div>
+    <div class="kpi"><div class="kpi-accent" style="background:linear-gradient(90deg,transparent,#fb7185,transparent)"></div>
+      <div class="kpi-label">VEC</div><div class="kpi-val">${r.vec.toFixed(2)}</div>
+      <div class="kpi-sub">Valence Electron Conc.</div></div>
+  `;
+
+  // PIE CHART
+  if(pieInst) pieInst.destroy();
+  const labels=Object.keys(r.comp_norm), vals=Object.values(r.comp_norm).map(v=>+(v*100).toFixed(1));
+  pieInst=new Chart(document.getElementById('pieChart'),{
+    type:'doughnut',
+    data:{labels,datasets:[{data:vals,backgroundColor:PALETTE.slice(0,labels.length),borderColor:'#0d1221',borderWidth:2,hoverOffset:6}]},
+    options:{
+      responsive:true,
+      maintainAspectRatio:false,
+      plugins:{
+        legend:{
+          position:'top',
+          labels:{color:'#64748b',font:{family:"'Space Mono', monospace",size:10},boxWidth:10}
+        }
+      },
+      cutout:'42%',
+      animation:{animateScale:true}
+    }
+  });
+
+  // RADAR CHART
+  if(radarInst) radarInst.destroy();
+  const rvals=[r.vec, r.delta_r, r.s_mix/8.314, r.delta_x*10, r.corr/20];
+  const rlabels=['VEC','Lattice δ (%)','S_mix (R)','Δχ×10','Corr/20'];
+  radarInst=new Chart(document.getElementById('radarChart'),{
+    type:'radar',
+    data:{labels:rlabels,datasets:[{label:'Alloy Properties',data:rvals,backgroundColor:'rgba(34,211,200,0.06)',borderColor:'#22d3c8',pointBackgroundColor:'#22d3c8',pointRadius:4,borderWidth:2}]},
+    options:{
+      responsive:true,
+      maintainAspectRatio:false,
+      scales:{
+        r:{
+          grid:{color:'#1e293b'},
+          angleLines:{color:'#1e293b'},
+          pointLabels:{color:'#64748b',font:{family:"'Space Mono', monospace",size:9}},
+          ticks:{display:false}
+        }
+      },
+      plugins:{legend:{display:false}}
+    }
+  });
+
+  // PASSIVATING FILMS
+  const filmDiv=document.getElementById('r-films');
+  filmDiv.innerHTML=r.films.length
+    ? r.films.map(f=>`<div class="film-pill">🛡 <b>${f.element}</b> → ${f.compound}</div>`).join('')
+    : '<p style="color:var(--muted);font-size:0.83rem">No major passivating elements at ≥5 at%.</p>';
+  document.getElementById('r-films-detail').innerHTML=r.films.map(f=>
+    `<p style="margin-bottom:0.5rem"><b style="color:var(--text)">${f.compound}:</b> ${f.desc}</p>`).join('');
+
+  // ASSESSMENT
+  document.getElementById('r-assessment').textContent=r.expert;
+
+  // REPORT DOWNLOAD
+  const md=`# HEA Report — ${r.formula}\nDate: ${new Date().toISOString().split('T')[0]}\n\n## Inputs\n- Formula: ${r.formula}\n- Temperature: ${r.temp}°C | Grain: ${r.grain}μm | Process: ${r.proc}\n\n## Predictions\n- Yield Strength: ${r.ys} MPa\n- Crystal Phase: ${r.phase} (VEC: ${r.vec})\n- Lattice Distortion: ${r.delta_r}% | Mixing Entropy: ${(r.s_mix/8.314).toFixed(3)} R\n- Corrosion Score: ${r.corr}/100 — ${r.risk}\n- Passive Films: ${r.films.length?r.films.map(f=>f.compound).join(', '):'None'}\n\n## Assessment\n${r.expert}`;
+  const b64=btoa(unescape(encodeURIComponent(md)));
+  const dl=document.getElementById('dl-link');
+  dl.href=`data:file/markdown;base64,${b64}`;
+  dl.download=`HEA_Report_${r.formula}.md`;
+
+  document.getElementById('results-empty').style.display='none';
+  document.getElementById('results-content').style.display='block';
+}
+
+// ── ANALYTICS ──
+let analyticsRendered=false;
+function renderAnalytics(){
+  if(analyticsRendered) return;
+  fetch('/api/analytics')
+    .then(res => res.json())
+    .then(data => {
+      analyticsRendered=true;
+      const baseOptions={
+        responsive:true,
+        maintainAspectRatio:false,
+        plugins:{legend:{display:false}},
+        scales:{
+          x:{grid:{color:'#1e293b'},ticks:{color:'#64748b',font:{family:"'Space Mono'",size:9}}},
+          y:{grid:{color:'#1e293b'},ticks:{color:'#64748b',font:{family:"'Space Mono'",size:9}}}
+        }
+      };
+
+      // VEC VS YS
+      new Chart(document.getElementById('chart-vec'), {
+        type:'scatter',
+        data:{datasets:[{data:data.map(d=>({x:d.VEC_mean,y:d.YS})),backgroundColor:'#22d3c8',pointRadius:4}]},
+        options:{...baseOptions, scales:{...baseOptions.scales, x:{...baseOptions.scales.x, title:{display:true,text:'VEC',color:'#64748b'}}, y:{...baseOptions.scales.y, title:{display:true,text:'YS (MPa)',color:'#64748b'}}}}
+      });
+
+      // TEMP VS YS
+      new Chart(document.getElementById('chart-temp'), {
+        type:'scatter',
+        data:{datasets:[{data:data.map(d=>({x:d.Temperature,y:d.YS})),backgroundColor:'#86efac',pointRadius:4}]},
+        options:{...baseOptions, scales:{...baseOptions.scales, x:{...baseOptions.scales.x, title:{display:true,text:'Temperature (°C)',color:'#64748b'}}, y:{...baseOptions.scales.y, title:{display:true,text:'YS (MPa)',color:'#64748b'}}}}
+      });
+
+      // HISTOGRAM
+      const bins=Array(15).fill(0);
+      const minVal=Math.min(...data.map(d=>d.YS)), maxVal=Math.max(...data.map(d=>d.YS)), range=maxVal-minVal;
+      const binWidth=range/15;
+      data.forEach(d=>{
+        const binIdx=Math.min(14, Math.floor((d.YS-minVal)/binWidth));
+        bins[binIdx]++;
+      });
+      new Chart(document.getElementById('chart-hist'), {
+        type:'bar',
+        data:{labels:bins.map((_,i)=>Math.round(minVal+i*binWidth)),datasets:[{data:bins,backgroundColor:'rgba(34,211,200,0.35)',borderColor:'#22d3c8',borderWidth:1}]},
+        options:baseOptions
+      });
+
+      // ENTROPY VS YS
+      new Chart(document.getElementById('chart-entropy'), {
+        type:'scatter',
+        data:{datasets:[{data:data.map(d=>({x:d.S_mix/8.314,y:d.YS})),backgroundColor:'#fb7185',pointRadius:4}]},
+        options:{...baseOptions, scales:{...baseOptions.scales, x:{...baseOptions.scales.x, title:{display:true,text:'S_mix (R)',color:'#64748b'}}, y:{...baseOptions.scales.y, title:{display:true,text:'YS (MPa)',color:'#64748b'}}}}
+      });
+    })
+    .catch(err => console.error(err));
+}
+</script>
+</body>
+</html>

@@ -1,445 +1,643 @@
-
 import streamlit as st
 import pandas as pd
 import numpy as np
 import plotly.express as px
-import plotly.graph_objects as go
-import matplotlib.pyplot as plt
-import shap
+import base64
+
 try:
-    from st_annotated_text import annotated_text
+    from streamlit_echarts import st_echarts
+    HAS_ECHARTS = True
 except ImportError:
-    # Fallback if library fails to load
-    def annotated_text(*args):
-        for arg in args:
-            if isinstance(arg, tuple):
-                st.write(f"{arg[0]} ({arg[1]})")
-            else:
-                st.write(arg)
-from streamlit_echarts import st_echarts
-import pygwalker as pyg
-from hea_prediction import HEAModelPipeline, parse_formula, calculate_features, feature_names, element_data
+    HAS_ECHARTS = False
 
-# --- 1. PAGE CONFIGURATION ---
-st.set_page_config(page_title="HEA Discovery Engine", layout="wide")
+from hea_prediction import HEAModelPipeline, parse_formula, calculate_features, feature_names
+import corrosion_engine
 
-# --- 2. CUSTOM STYLING (PREMIUM UI) ---
+# ─── PAGE CONFIG ────────────────────────────────────────────────────────────
+st.set_page_config(
+    page_title="HEA Intelligence Platform",
+    page_icon="⚗️",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
+
+# ─── STATE VARIABLES ────────────────────────────────────────────────────────
+for k, v in {
+    "page": "input",
+    "formula_val": "Al1Co1Cr1Fe1Ni1",
+    "temp_val": 25.0,
+    "grain_val": 50.0,
+    "proc_val": "CAST",
+    "new_comp_cache": None,
+}.items():
+    if k not in st.session_state:
+        st.session_state[k] = v
+
+# ─── PREMIUM CYBERPUNK CSS (MATCHES SCREENSHOTS) ─────────────────────────────
 st.markdown("""
 <style>
-    /* White Header & Premium Background */
-    header {visibility: hidden;}
-    .main {
-        background-color: #f8f9fa;
-        color: #1e1e1e;
-    }
-    h1, h2, h3 {
-        color: #0d1b2a; 
-        font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
-        font-weight: 600;
-    }
-    .stApp > header {
-        background-color: transparent;
-    }
-    
-    /* Metrics Cards */
-    div[data-testid="stMetric"] {
-        background-color: #ffffff;
-        border: 1px solid #e0e0e0;
-        padding: 15px;
-        border-radius: 8px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-    }
-    div[data-testid="stMetric"] label {
-        color: #6c757d; /* Muted gray for label */
-    }
-    div[data-testid="stMetric"] div[data-testid="stMetricValue"] {
-        color: #0d1b2a; /* Dark blue for value */
-    }
-    
-    /* Sidebar Styling */
-    section[data-testid="stSidebar"] {
-        background-color: #0d1b2a; 
-        color: #ffffff;
-    }
-    section[data-testid="stSidebar"] h1, section[data-testid="stSidebar"] h2 {
-        color: #ffffff;
-    }
-    section[data-testid="stSidebar"] .stMarkdown {
-        color: #a0aec0;
-    }
-    
-    /* Tabs */
-    .stTabs [data-baseweb="tab-list"] { gap: 8px; }
-    .stTabs [data-baseweb="tab"] {
-        background-color: #ffffff;
-        border-radius: 4px;
-        padding: 10px 20px;
-        font-weight: 500;
-        border: 1px solid #e0e0e0;
-        color: #333333; /* Default text color */
-    }
-    .stTabs [aria-selected="true"] {
-        background-color: #0d1b2a; /* Dark Blue active */
-        color: white;
-        border: none;
-    }
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+
+/* ── Global Reset ── */
+*, *::before, *::after { box-sizing: border-box !important; }
+header, footer, #MainMenu, .stDeployButton { visibility: hidden !important; display: none !important; }
+.main .block-container {
+    padding: 1.5rem 2rem 3rem !important;
+    max-width: 1280px !important;
+}
+
+html, body, .stApp, .main {
+    background-color: #080c16 !important;
+    font-family: 'Space Grotesk', sans-serif !important;
+    color: #e2e8f0 !important;
+}
+
+/* ── Typography ── */
+p, span, div, li, label {
+    font-family: 'Space Grotesk', sans-serif !important;
+    color: #8492a6 !important;
+}
+h1, h2, h3, h4 {
+    font-family: 'Space Grotesk', sans-serif !important;
+    color: #e2e8f0 !important;
+    font-weight: 700 !important;
+}
+
+/* ── Subtitle ── */
+.hea-subtitle {
+    text-align: center;
+    color: #64748b !important;
+    font-size: 0.9rem !important;
+    margin-bottom: 2rem !important;
+    margin-top: -0.5rem !important;
+}
+
+/* ── Section Header ── */
+.section-label {
+    font-family: 'Space Mono', monospace !important;
+    font-size: 0.65rem !important;
+    letter-spacing: 0.18em !important;
+    text-transform: uppercase !important;
+    color: #22d3c8 !important;
+    margin-bottom: 1.4rem !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+}
+.section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, #1e293b, transparent);
+}
+
+/* ── Cards ── */
+.hea-card {
+    background: #0d1221 !important;
+    border: 1px solid #1e293b !important;
+    border-radius: 12px !important;
+    padding: 1.6rem !important;
+    position: relative !important;
+    overflow: hidden !important;
+    margin-bottom: 1.25rem !important;
+}
+.hea-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+    background: radial-gradient(ellipse at 0% 0%, rgba(34,211,200,0.04), transparent 60%);
+    pointer-events: none;
+}
+.hea-card-title {
+    font-family: 'Space Mono', monospace !important;
+    font-size: 0.65rem !important;
+    letter-spacing: 0.14em !important;
+    text-transform: uppercase !important;
+    color: #64748b !important;
+    margin-bottom: 1.2rem !important;
+    padding-bottom: 0.75rem !important;
+    border-bottom: 1px solid #1e293b !important;
+}
+
+/* ── Custom Navigation Bar ── */
+.hea-nav {
+    background: #0d1221 !important;
+    border: 1px solid #1e293b !important;
+    border-radius: 12px !important;
+    padding: 6px !important;
+    margin-bottom: 2rem !important;
+}
+.hea-nav .stButton > button {
+    background: transparent !important;
+    color: #64748b !important;
+    border: none !important;
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-size: 0.88rem !important;
+    font-weight: 600 !important;
+    padding: 10px 0 !important;
+    border-radius: 8px !important;
+    transition: all 0.2s ease !important;
+}
+.hea-nav .stButton > button:hover {
+    color: #e2e8f0 !important;
+    background: #1e293b !important;
+}
+.active-btn .stButton > button {
+    background: rgba(34, 211, 200, 0.08) !important;
+    color: #22d3c8 !important;
+    border: 1px solid rgba(34, 211, 200, 0.3) !important;
+    box-shadow: 0 0 20px rgba(34, 211, 200, 0.08) !important;
+}
+
+/* ── KPI Grid ── */
+.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+.kpi-card {
+    background: #0d1221 !important;
+    border: 1px solid #1e293b !important;
+    border-radius: 12px !important;
+    padding: 1.3rem 1.5rem !important;
+    position: relative !important;
+    overflow: hidden !important;
+}
+.kpi-card::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    border-radius: 12px 12px 0 0;
+}
+.kpi-card.blue::after  { background: linear-gradient(90deg, transparent, #22d3c8, transparent); }
+.kpi-card.amber::after { background: linear-gradient(90deg, transparent, #f59e0b, transparent); }
+.kpi-card.purple::after{ background: linear-gradient(90deg, transparent, #86efac, transparent); }
+.kpi-card.green::after { background: linear-gradient(90deg, transparent, #fb7185, transparent); }
+
+.kpi-label {
+    font-family: 'Space Mono', monospace !important;
+    font-size: 0.65rem !important;
+    letter-spacing: 0.14em !important;
+    text-transform: uppercase !important;
+    color: #64748b !important;
+    margin-bottom: 0.55rem !important;
+}
+.kpi-val {
+    font-family: 'Space Mono', monospace !important;
+    font-size: 1.9rem !important;
+    font-weight: 700 !important;
+    color: #e2e8f0 !important;
+    line-height: 1.1 !important;
+    display: flex !important;
+    align-items: baseline !important;
+}
+.kpi-unit {
+    font-size: 0.8rem !important;
+    color: #64748b !important;
+    margin-left: 4px !important;
+}
+.kpi-sub {
+    font-family: 'Space Mono', monospace !important;
+    font-size: 0.62rem !important;
+    color: #64748b !important;
+    margin-top: 0.4rem !important;
+}
+
+/* ── Custom Risk Pills ── */
+.risk-badge {
+    display: inline-block !important;
+    margin-top: 0.5rem !important;
+    font-size: 0.65rem !important;
+    font-weight: 700 !important;
+    padding: 3px 12px !important;
+    border-radius: 20px !important;
+    font-family: 'Space Mono', monospace !important;
+    text-transform: uppercase !important;
+}
+.risk-low { background: rgba(134, 239, 172, 0.08) !important; color: #86efac !important; border: 1px solid rgba(134, 239, 172, 0.2) !important; }
+.risk-med { background: rgba(245, 158, 11, 0.08) !important; color: #f59e0b !important; border: 1px solid rgba(245, 158, 11, 0.2) !important; }
+.risk-high { background: rgba(251, 113, 133, 0.08) !important; color: #fb7185 !important; border: 1px solid rgba(251, 113, 133, 0.2) !important; }
+
+/* ── Enforcing Space Mono on Inputs & Labels ── */
+div[data-testid="stWidgetLabel"] p, label, .stSlider > label, .stTextInput label, .stNumberInput label, .stSelectbox label {
+    font-family: 'Space Mono', monospace !important;
+    font-size: 0.65rem !important;
+    color: #64748b !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.14em !important;
+}
+input, select {
+    font-family: 'Space Mono', monospace !important;
+    color: #e2e8f0 !important;
+}
+div[data-testid="stSliderVal"] {
+    font-family: 'Space Mono', monospace !important;
+    font-size: 0.88rem !important;
+    color: #e2e8f0 !important;
+}
+
+/* ── Text Inputs ── */
+.stTextInput > div > div > input,
+.stNumberInput > div > div > input {
+    background-color: #07090f !important;
+    border: 1px solid #1e293b !important;
+    border-radius: 8px !important;
+    color: #e2e8f0 !important;
+    font-family: 'Space Mono', monospace !important;
+    font-size: 0.9rem !important;
+    padding: 0.6rem 0.85rem !important;
+}
+.stSelectbox > div > div {
+    background-color: #07090f !important;
+    border: 1px solid #1e293b !important;
+    border-radius: 8px !important;
+    color: #e2e8f0 !important;
+}
+
+/* ── Sliders ── */
+.stSlider > div > div > div > div { background-color: #22d3c8 !important; }
+.stSlider > div > div > div { background-color: #1e293b !important; }
+
+/* ── Run Prediction Engine Button ── */
+.run-btn-wrap .stButton > button {
+    background: linear-gradient(135deg, #0e3a3a, #0e2a33) !important;
+    border: 1px solid rgba(34, 211, 200, 0.3) !important;
+    color: #22d3c8 !important;
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-size: 0.95rem !important;
+    font-weight: 700 !important;
+    padding: 0.88rem 2rem !important;
+    border-radius: 10px !important;
+    width: 100% !important;
+    box-shadow: 0 0 24px rgba(34, 211, 200, 0.08) !important;
+    transition: all 0.2s ease !important;
+}
+.run-btn-wrap .stButton > button:hover {
+    background: linear-gradient(135deg, #0f4040, #0f3040) !important;
+    box-shadow: 0 0 36px rgba(34, 211, 200, 0.18) !important;
+    transform: translateY(-1px) !important;
+}
+
+/* ── Passivating Pills ── */
+.film-pill {
+    background: rgba(34, 211, 200, 0.06) !important;
+    border: 1px solid rgba(34, 211, 200, 0.18) !important;
+    border-radius: 8px !important;
+    padding: 6px 14px !important;
+    font-family: 'Space Mono', monospace !important;
+    font-size: 0.75rem !important;
+    color: #22d3c8 !important;
+    display: inline-block !important;
+    margin: 4px !important;
+}
+
+/* ── Empty State ── */
+.empty-state {
+    text-align: center !important;
+    padding: 5rem 2rem !important;
+    background: #0d1221 !important;
+    border: 1px dashed #1e293b !important;
+    border-radius: 14px !important;
+}
+.empty-state .icon { font-size: 3rem !important; margin-bottom: 1rem !important; }
+.empty-state h3 { font-size: 1.05rem !important; margin-bottom: 0.5rem !important; color: #e2e8f0 !important; }
+.empty-state p { font-size: 0.85rem !important; color: #64748b !important; }
 </style>
 """, unsafe_allow_html=True)
 
-# --- 3. BACKEND LOADING ---
+# ─── HEADER (CYBERPUNK STYLE) ────────────────────────────────────────────────
+st.markdown("""
+<div style="text-align: center; padding: 2rem 0 1rem 0;">
+    <div style="font-family: 'Space Mono', monospace; font-size: 0.65rem; letter-spacing: 0.22em; color: #22d3c8; text-transform: uppercase; margin-bottom: 0.8rem; opacity: 0.8;">⚗️ MATERIALS INTELLIGENCE · V2.0</div>
+    <h1 style="font-size: 2.8rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; margin: 0 0 0.5rem 0; color:#e2e8f0 !important;">
+        HEA <span style="background: linear-gradient(135deg, #22d3c8, #67e8f9, #86efac); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Intelligence</span> Platform
+    </h1>
+    <div class="hea-subtitle">Al-powered yield strength prediction & physics-informed corrosion analysis for High-Entropy Alloys</div>
+</div>
+""", unsafe_allow_html=True)
+
+# ─── LOAD BACKEND ────────────────────────────────────────────────────────────
 @st.cache_resource
 def load_backend():
-    pipeline = HEAModelPipeline("MPEA_dataset.csv") 
+    pipeline = HEAModelPipeline("MPEA_dataset.csv")
     pipeline.preprocess()
     pipeline.train_and_validate()
     return pipeline
 
-@st.cache_resource
-def calculate_shap_values(_pipeline):
-    explainer = shap.TreeExplainer(_pipeline.model)
-    X_sample = _pipeline.X_final.sample(n=min(100, len(_pipeline.X_final)), random_state=42)
-    shap_values = explainer(X_sample)
-    return explainer, shap_values, X_sample
-
 try:
-    with st.spinner('Initializing Engine...'):
+    with st.spinner("Initializing prediction engines…"):
         pipeline = load_backend()
-        explainer, shap_values, X_shap_sample = calculate_shap_values(pipeline)
 except Exception as e:
-    st.error(f"Error loading system: {e}")
+    st.error(f"Failed to load model: {e}")
     st.stop()
 
-# --- 4. SIDEBAR INPUTS ---
-with st.sidebar:
-    st.title("HEA Composer")
-    st.markdown("Define your alloy parameters below to predict its mechanical properties.")
+# ─── NAVIGATION (Styled as a single bar matching the screenshot) ─────────────
+st.markdown('<div class="hea-nav">', unsafe_allow_html=True)
+nav1, nav2, nav3 = st.columns(3)
+p = st.session_state.page
+
+with nav1:
+    st.markdown(f'<div class="{"active-btn" if p=="input" else "inactive-btn"}">', unsafe_allow_html=True)
+    if st.button("🧪 Alloy Design", key="btn_nav_input", use_container_width=True):
+        st.session_state.page = "input"
+        st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
+
+with nav2:
+    st.markdown(f'<div class="{"active-btn" if p=="results" else "inactive-btn"}">', unsafe_allow_html=True)
+    if st.button("📊 Prediction Results", key="btn_nav_results", use_container_width=True):
+        st.session_state.page = "results"
+        st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
+
+with nav3:
+    st.markdown(f'<div class="{"active-btn" if p=="data" else "inactive-btn"}">', unsafe_allow_html=True)
+    if st.button("🔬 Dataset Analytics", key="btn_nav_data", use_container_width=True):
+        st.session_state.page = "data"
+        st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
+st.markdown('</div>', unsafe_allow_html=True)
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# PAGE: ALLOY DESIGN
+# ═══════════════════════════════════════════════════════════════════════════════
+if st.session_state.page == "input":
+    st.markdown('<div class="section-label">Alloy Configuration</div>', unsafe_allow_html=True)
     
-    st.markdown("### 1. Composition")
-    formula = st.text_input("Chemical Formula", value="Al1Co1Cr1Fe1Ni1", help="Enter elements and molar ratios (e.g., Al0.3CoCrFeNi)")
+    col_left, col_right = st.columns(2, gap="large")
     
-    st.markdown("### 2. Processing History")
-    temp = st.number_input("Test Temp (°C)", min_value=0.0, max_value=2000.0, value=25.0, step=10.0)
-    grain_size = st.number_input("Grain Size (μm)", min_value=0.1, max_value=5000.0, value=50.0)
-    process_method = st.selectbox("Method", ["CAST", "ANNEAL", "FORGED", "OTHER"])
-
-    predict_btn = st.button("Predict Yield Strength", type="primary", use_container_width=True)
-    
-    st.markdown("---")
-    st.info("The model uses Physics-Informed ML, combining Valence Electron Concentration (VEC), Lattice Distortion, and Thermodynamics.")
-
-# --- 5. MAIN DASHBOARD LOGIC ---
-
-# Default prediction state
-if "prediction" not in st.session_state:
-    st.session_state.prediction = None
-
-if predict_btn:
-    try:
-        # Parding
-        comp = parse_formula(formula)
-        if not comp:
-            st.error("Invalid Formula! format: 'AlCoCrFeNi' or 'Al1Co1Cr1Fe1Ni1'")
+    with col_left:
+        st.markdown('<div class="hea-card"><div class="hea-card-title">⚙️ System Parameters</div>', unsafe_allow_html=True)
+        formula = st.text_input("Chemical Formula", value=st.session_state.formula_val, placeholder="e.g. Al1Co1Cr1Fe1Ni1")
+        st.session_state.formula_val = formula
+        
+        c1, c2 = st.columns(2)
+        with c1:
+            st.session_state.temp_val = st.number_input("Temperature (°C)", min_value=0.0, max_value=2000.0, value=st.session_state.temp_val, step=10.0)
+        with c2:
+            st.session_state.grain_val = st.number_input("Grain Size (μm)", min_value=0.1, max_value=5000.0, value=st.session_state.grain_val)
+            
+        st.session_state.proc_val = st.selectbox("Processing Method", ["CAST", "ANNEAL", "FORGED", "OTHER"], index=["CAST", "ANNEAL", "FORGED", "OTHER"].index(st.session_state.proc_val))
+        st.markdown('</div>', unsafe_allow_html=True)
+        
+    with col_right:
+        comp = parse_formula(st.session_state.formula_val)
+        if comp:
+            st.markdown('<div class="hea-card"><div class="hea-card-title">🎚️ Composition Fine-Tune</div>', unsafe_allow_html=True)
+            new_comp = {}
+            for el, val in comp.items():
+                new_comp[el] = st.slider(f"{el}", 0.0, 2.0, float(val), 0.05, key=f"s_{el}")
+            st.markdown('</div>', unsafe_allow_html=True)
         else:
-            # Calc Features
-            base_feats = calculate_features(comp, temp)
-            
-            input_df = pd.DataFrame([base_feats], columns=feature_names)
-            input_df['Grain_Size'] = grain_size
-            
-            method_clean = 'CAST' if 'CAST' in process_method else ('ANNEAL' if 'ANNEAL' in process_method else 'OTHER')
-            proc_vec = pipeline.enc_proc.transform([[method_clean]])
-            proc_df = pd.DataFrame(proc_vec, columns=pipeline.enc_proc.get_feature_names_out(['Proc']))
-            
-            final_vec = pd.concat([input_df, proc_df], axis=1)
-            pred_ys = pipeline.model.predict(final_vec)[0]
-            
-            st.session_state.prediction = {
-                "yield_strength": pred_ys,
-                "vec": base_feats[0],
-                "delta": base_feats[2],
-                "s_mix": base_feats[6],
-                "composition": comp
-            }
-    except Exception as e:
-        st.error(f"Prediction Failed: {e}")
+            new_comp = None
+            st.warning("⚠️ Invalid formula format. Try: Al1Co1Cr1Fe1Ni1")
 
-# --- 6. MAIN DISPLAY AREA ---
-st.title("High-Entropy Alloy Engine")
-
-# A) TOP SECTION: PREDICTIONS & MATERIAL PROPERTIES
-if st.session_state.prediction:
-    res = st.session_state.prediction
-    
-    # 1. Main KPI Cards
-    col1, col2, col3, col4 = st.columns(4)
-    with col1:
-        st.metric("Yield Strength", f"{res['yield_strength']:.0f} MPa", delta_color="normal")
-    with col2:
-        val = res['vec']
-        label = "BCC (Hard)" if val < 6.87 else ("FCC (Soft)" if val > 8.0 else "Mixed Phase")
-        st.metric("VEC (Phase)", f"{val:.2f}", label)
-    with col3:
-        st.metric("Lattice Distortion (δ)", f"{res['delta']:.2f} %")
-    with col4:
-        st.metric("Mixing Entropy (S_mix)", f"{res['s_mix']:.2f} R")
-
-    # 2. visual properties
-    st.markdown("### Material Properties Snapshot")
-    
-    # Use Annotated Text for quick summary
-    vec_color = "#faa" if res['vec'] < 6.87 else ("#afa" if res['vec'] > 8.0 else "#ffeeba")
-    try:
-        annotated_text(
-            "The alloy ",
-            (f"{formula}", "Formula"),
-            " is predicted to exist as a ",
-            (f"{label}", "Phase", vec_color),
-            " structure with a yield strength of ",
-            (f"{res['yield_strength']:.0f} MPa", "Strength", "#8ef"),
-            "."
-        )
-    except:
-        st.write(f"The alloy {formula} is predicted to exist as a {label} structure with a yield strength of {res['yield_strength']:.0f} MPa.")
-    
     st.markdown("<br>", unsafe_allow_html=True)
-    
-    # Radar Chart for Properties using Echarts
-    radar_option = {
-        "title": {"text": "Physico-Chemical Footprint"},
-        "tooltip": {},
-        "radar": {
-            "indicator": [
-                {"name": "VEC", "max": 12},
-                {"name": "Delta (%)", "max": 10},
-                {"name": "Entropy", "max": 2},
-                {"name": "Melting Pt (Norm)", "max": 3000},
-            ]
-        },
-        "series": [{
-            "name": "Alloy Properties",
-            "type": "radar",
-            "data": [
-                {
-                    "value": [
-                        res['vec'], 
-                        res['delta'], 
-                        res['s_mix'], 
-                        2000 # Placeholder for Tm average
-                    ],
-                    "name": "Current Alloy"
-                }
-            ]
-        }]
-    }
-    # col_chart, col_comp = st.columns([1, 1])
-    # with col_chart:
-        # st_echarts(radar_option, height="300px")
-    # with col_comp:
-    
-    st.markdown("---")
+    if new_comp:
+        st.markdown('<div class="run-btn-wrap">', unsafe_allow_html=True)
+        if st.button("⚡ Run Prediction Engine", key="btn_execute_prediction", use_container_width=True):
+            st.session_state.new_comp_cache = new_comp
+            st.session_state.page = "results"
+            st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
 
-else:
-    st.info("Enter alloy parameters in the sidebar to generate a prediction.")
-
-# --- 7. TABS FOR ADVANCED TOOLS ---
-t_sim, t_shap, t_data = st.tabs(["Strength Simulator", "Model Intelligence", "Dataset Analytics"])
-
-with t_sim:
-    st.subheader("Interactive Alloy Designer")
-    st.caption("Fine-tune the composition in real-time to see how properties shift.")
-    
-    # Only if prediction exists, or default
-    if st.session_state.prediction:
-        base_comp = st.session_state.prediction['composition']
+# ═══════════════════════════════════════════════════════════════════════════════
+# PAGE: PREDICTION RESULTS
+# ═══════════════════════════════════════════════════════════════════════════════
+elif st.session_state.page == "results":
+    if not st.session_state.new_comp_cache:
+        st.markdown("""
+        <div class="empty-state">
+          <div class="icon">⚗️</div>
+          <h3>No prediction run yet</h3>
+          <p>Go to the <strong>Alloy Design</strong> tab, configure parameters, and click <em>Run Prediction Engine</em>.</p>
+        </div>""", unsafe_allow_html=True)
     else:
-        base_comp = {'Al':1, 'Co':1, 'Cr':1, 'Fe':1, 'Ni':1} # default
-
-    # Sliders
-    new_comp = {}
-    cols = st.columns(len(base_comp))
-    for i, (el, val) in enumerate(base_comp.items()):
-        with cols[i]:
-             new_comp[el] = st.slider(f"{el}", 0.0, 2.0, float(val), 0.1, key=f"sim_{el}")
-    
-    # Real-time update logic similar to before...
-    # (Simplified for brevity, can duplicate logic if needed or user interacts)
-    
-    # --- PROCESSING PARAMETERS FOR SIMULATION ---
-    st.markdown("### Processing Conditions")
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        sim_temp = st.slider("Temperature (°C)", 0.0, 1500.0, 25.0, 10.0, key="sim_temp")
-    with c2:
-        sim_grain = st.slider("Grain Size (μm)", 0.1, 200.0, 50.0, 5.0, key="sim_grain")
-    with c3:
-        sim_method = st.selectbox("Processing Method", ["CAST", "ANNEAL", "FORGED", "OTHER"], key="sim_method")
-
-    st.markdown("---")
-
-    # --- REAL-TIME CALCULATION ---
-    # Normalize composition
-    total_moles = sum(new_comp.values())
-    if total_moles > 0:
-        comp_normalized = {k: v/total_moles for k,v in new_comp.items()}
+        st.markdown('<div class="section-label">Prediction Output</div>', unsafe_allow_html=True)
         
-        # Calculate Physics Features
-        base_feats = calculate_features(comp_normalized, float(sim_temp))
+        nc = st.session_state.new_comp_cache
+        total = sum(nc.values())
+        comp_norm = {k: v / total for k, v in nc.items()}
         
-        # Prepare Input
+        # Calculate features & predictions
+        base_feats = calculate_features(comp_norm, float(st.session_state.temp_val))
         input_df = pd.DataFrame([base_feats], columns=feature_names)
-        input_df['Grain_Size'] = float(sim_grain)
+        input_df["Grain_Size"] = float(st.session_state.grain_val)
         
-        # Handle One-Hot Encoding
-        method_clean = 'CAST' if 'CAST' in sim_method else ('ANNEAL' if 'ANNEAL' in sim_method else 'OTHER')
-        proc_vec = pipeline.enc_proc.transform([[method_clean]])
-        proc_cols = pipeline.enc_proc.get_feature_names_out(['Proc'])
+        method = "CAST" if "CAST" in st.session_state.proc_val else ("ANNEAL" if "ANNEAL" in st.session_state.proc_val else "OTHER")
+        proc_vec = pipeline.enc_proc.transform([[method]])
+        proc_cols = pipeline.enc_proc.get_feature_names_out(["Proc"])
         proc_df = pd.DataFrame(proc_vec, columns=proc_cols)
-        
         final_vec = pd.concat([input_df, proc_df], axis=1)
         
-        # Predict
-        sim_pred_ys = pipeline.model.predict(final_vec)[0]
+        pred_ys = pipeline.model.predict(final_vec)[0]
+        vec_val = base_feats[0]
+        delta_r = base_feats[2]
+        delta_x = base_feats[4]
+        s_mix = base_feats[6]
         
-        # DISPLAY RESULT
-        col_res, col_chart = st.columns([1, 2])
+        corr_score = corrosion_engine.calculate_corrosion_score(comp_norm, vec_val, s_mix, delta_x)
+        risk_lbl, risk_color = corrosion_engine.get_risk_level(corr_score)
+        phase_lbl = "BCC — Hard" if vec_val < 6.87 else ("FCC — Soft" if vec_val > 8.0 else "Mixed Phase")
         
-        with col_res:
-            st.markdown("### Simulated Strength")
-            st.metric("Yield Strength", f"{sim_pred_ys:.0f} MPa")
+        risk_cls = "risk-low" if corr_score >= 65.0 else ("risk-medium" if corr_score >= 40.0 else "risk-high")
+        
+        # ── KPI GRID ─────────────────────────────────────────────────────────
+        st.markdown(f"""
+        <div class="kpi-grid">
+          <div class="kpi-card blue">
+            <div class="kpi-label">Yield Strength</div>
+            <div class="kpi-val">{pred_ys:.0f} <span class="kpi-unit">MPa</span></div>
+          </div>
+          <div class="kpi-card amber">
+            <div class="kpi-label">Corrosion Score</div>
+            <div class="kpi-val">{corr_score:.1f} <span class="kpi-unit">/100</span></div>
+            <div><span class="risk-badge {risk_cls}">{risk_lbl}</span></div>
+          </div>
+          <div class="kpi-card purple">
+            <div class="kpi-label">Crystal Phase</div>
+            <div class="kpi-val" style="font-size:1.15rem; padding-top:4px;">{phase_lbl}</div>
+          </div>
+          <div class="kpi-card green">
+            <div class="kpi-label">VEC</div>
+            <div class="kpi-val">{vec_val:.2f}</div>
+            <div class="kpi-sub">Valence Electron Conc.</div>
+          </div>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        st.markdown("<hr>", unsafe_allow_html=True)
+        
+        # ── CHARTS ───────────────────────────────────────────────────────────
+        c_pie, c_radar = st.columns(2, gap="large")
+        with c_pie:
+            st.markdown('<div class="hea-card"><div class="hea-card-title">🧪 Normalised Composition</div>', unsafe_allow_html=True)
+            fig_pie = px.pie(
+                values=list(comp_norm.values()),
+                names=list(comp_norm.keys()),
+                color_discrete_sequence=["#22d3c8","#f59e0b","#86efac","#fb7185","#818cf8","#fda4af","#67e8f9"],
+                hole=0.42
+            )
+            fig_pie.update_traces(
+                textfont=dict(color="#e2e8f0", size=13, family="Space Mono"),
+                marker=dict(line=dict(color="#07090f", width=2))
+            )
+            # Match the screenshot layout completely
+            fig_pie.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font=dict(family="Space Mono", color="#64748b"),
+                showlegend=True,
+                legend=dict(
+                    orientation="h",
+                    yanchor="bottom",
+                    y=1.02,
+                    xanchor="center",
+                    x=0.5,
+                    font=dict(color="#64748b", size=11)
+                ),
+                margin=dict(t=30,b=10,l=10,r=10)
+            )
+            st.plotly_chart(fig_pie, use_container_width=True)
+            st.markdown('</div>', unsafe_allow_html=True)
             
-            # Phase Check
-            vec_val = base_feats[0]
-            phase_lbl = "BCC (Hard)" if vec_val < 6.87 else ("FCC (Soft)" if vec_val > 8.0 else "Mixed")
-            st.metric("Phase Prediction", phase_lbl, f"VEC: {vec_val:.2f}")
+        with c_radar:
+            st.markdown('<div class="hea-card"><div class="hea-card-title">📡 Physical Properties Radar</div>', unsafe_allow_html=True)
+            if HAS_ECHARTS:
+                st_echarts({
+                    "backgroundColor": "transparent",
+                    "radar": {
+                        "indicator": [
+                            {"name": "VEC", "max": 12},
+                            {"name": "Lattice δ (%)", "max": 10},
+                            {"name": "S_mix (R)", "max": 2},
+                            {"name": "Δχ", "max": 0.5},
+                            {"name": "Corr./20", "max": 5}
+                        ],
+                        "splitArea": {"areaStyle": {"color": ["#07090f", "#0d1221"]}},
+                        "axisLine": {"lineStyle": {"color": "#1e293b"}},
+                        "splitLine": {"lineStyle": {"color": "#1e293b"}},
+                        "axisName": {"color": "#64748b", "fontSize": 11, "fontFamily": "Space Mono"},
+                    },
+                    "series": [{"type": "radar", "data": [{
+                        "value": [
+                            round(float(vec_val), 2), 
+                            round(float(delta_r), 2),
+                            round(float(s_mix / 8.314), 2), 
+                            round(float(delta_x), 2),
+                            round(float(corr_score / 20.0), 2)
+                        ],
+                        "name": "Current Alloy",
+                        "areaStyle": {"color": "rgba(34,211,200,0.08)"},
+                        "lineStyle": {"color": "#22d3c8", "width": 2},
+                        "itemStyle": {"color": "#22d3c8", "borderColor": "#22d3c8", "borderWidth": 2},
+                        "symbol": "circle", "symbolSize": 6,
+                    }]}]
+                }, height="290px")
+            else:
+                st.info("Install streamlit-echarts for radar chart support.")
+            st.markdown('</div>', unsafe_allow_html=True)
 
-        with col_chart:
-            # Pie Chart
-            fig = px.pie(values=list(new_comp.values()), names=list(new_comp.keys()), title="Simulated Composition")
-            st.plotly_chart(fig, use_container_width=True)
-    else:
-        st.warning("Total composition must be greater than 0")
-
-with t_shap:
-    st.subheader("Model Decision Explanations (SHAP)")
-    st.markdown("Uncover the 'black box': See how Physics (ΔR) and Processing (Grain Size) drive strength.")
-
-    # 1. Global Summary
-    st.markdown("### 1. Global Feature Importance")
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown("**Summary (Beeswarm)**")
-        st.caption("Dots identify individual alloys. Color = High/Low value of feature.")
-        shap.plots.beeswarm(shap_values, max_display=12, show=False)
-        st.pyplot(plt.gcf())
-        plt.clf() # Clear current figure
+        st.markdown("<hr>", unsafe_allow_html=True)
         
-    with col2:
-        st.markdown("**Mean Impact (Bar)**")
-        st.caption("Average absolute impact of each feature on Yield Strength.")
-        shap.plots.bar(shap_values, max_display=12, show=False)
-        st.pyplot(plt.gcf())
-        plt.clf()
-    
-    st.markdown("---")
-
-    # 2. Key Dependencies
-    st.markdown("### 2. Physics & Processing Dependencies")
-    col3, col4 = st.columns(2)
-    with col3:
-        st.markdown("**Lattice Distortion (ΔR) Effect**")
-        st.caption("How atomic mismatch affects strength.")
-        shap.plots.scatter(shap_values[:, "Delta_R"], color=shap_values, show=False)
-        st.pyplot(plt.gcf())
-        plt.clf()
+        # ── PASSIVE FILMS ────────────────────────────────────────────────────
+        st.markdown('<div class="hea-card"><div class="hea-card-title">🛡️ Passive Film Analysis</div>', unsafe_allow_html=True)
+        films = corrosion_engine.get_passive_films(comp_norm)
+        if films:
+            pills = "".join(f'<span class="film-pill">🛡️ <b>{f["element"]}</b> → {f["compound"]}</span>' for f in films)
+            st.markdown(f'<div style="margin-bottom:1rem">{pills}</div>', unsafe_allow_html=True)
+            for f in films:
+                with st.expander(f'  {f["element"]} — {f["compound"]} layer details'):
+                    st.write(f["desc"])
+        else:
+            st.warning("No significant passivating elements detected (Cr, Al, Ti, Ni) at ≥ 5 at%.")
+        st.markdown('</div>', unsafe_allow_html=True)
         
-    with col4:
-        st.markdown("**Grain Size Effect**")
-        st.caption("Hall-Petch relationship visualization.")
-        shap.plots.scatter(shap_values[:, "Grain_Size"], color=shap_values, show=False)
-        st.pyplot(plt.gcf())
-        plt.clf()
+        # ── EXPERT ASSESSMENT ────────────────────────────────────────────────
+        st.markdown('<div class="hea-card"><div class="hea-card-title">📝 Expert Materials Assessment</div>', unsafe_allow_html=True)
+        expert_txt = corrosion_engine.generate_expert_assessment(pred_ys, phase_lbl, corr_score, comp_norm)
+        st.info(expert_txt)
+        st.markdown('</div>', unsafe_allow_html=True)
+        
+        # ── REPORT DOWNLOAD ──────────────────────────────────────────────────
+        report_md = f"""# HEA Report — {st.session_state.formula_val}
+Date: 2026-06-22
 
-    st.markdown("---")
+## Inputs
+- Formula: {st.session_state.formula_val}
+- Temperature: {st.session_state.temp_val} °C | Grain: {st.session_state.grain_val} μm | Process: {st.session_state.proc_val}
 
-    # 3. Local Explanation
-    st.markdown("### 3. Single Prediction Analysis (Waterfall)")
-    st.caption("Select a specific test alloy to see exactly why it got its predicted score.")
+## Predictions
+- Yield Strength: {pred_ys:.1f} MPa
+- Crystal Structure: {phase_lbl} (VEC: {vec_val:.2f})
+- Lattice Distortion: {delta_r:.2f} % | Mixing Entropy: {s_mix:.2f} R
+- Corrosion Score: {corr_score:.1f}/100 — {risk_lbl}
+- Passive Films: {", ".join(f["compound"] for f in films) if films else "None"}
+
+## Expert Assessment
+{expert_txt}
+"""
+        b64 = base64.b64encode(report_md.encode()).decode()
+        st.markdown(
+            f'<a href="data:file/markdown;base64,{b64}" download="HEA_Report_{st.session_state.formula_val}.md" '
+            f'style="display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,#0e3a3a,#0e2a33);color:#22d3c8;font-weight:700;padding:10px 24px;border-radius:8px;text-decoration:none;font-size:0.88rem;font-family:\'Space Grotesk\',sans-serif;border:1px solid rgba(34,211,200,0.3);box-shadow:0 4px 16px rgba(0,0,0,0.4);margin-top:0.5rem;">'
+            f'📥 &nbsp;Download Engineering Report (.md)</a>',
+            unsafe_allow_html=True
+        )
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# PAGE: DATASET ANALYTICS
+# ═══════════════════════════════════════════════════════════════════════════════
+elif st.session_state.page == "data":
+    st.markdown('<div class="section-label">Dataset Exploratory Analytics</div>', unsafe_allow_html=True)
     
-    # Slider to pick a sample
-    sample_idx = st.slider("Select Sample Index", 0, len(X_shap_sample)-1, 0, key="shap_slider")
-    
-    # Display the waterfall
-    shap.plots.waterfall(shap_values[sample_idx], show=False)
-    st.pyplot(plt.gcf())
-    plt.clf()
-
-with t_data:
-    st.subheader("Dataset Analytics Dashboard")
-    st.markdown("Explore trends and distributions across the high-entropy alloy dataset.")
-
-    # Get data
     df = pipeline.X_final.copy()
-    if pipeline.y is not None:
-        df['YS (MPa)'] = pipeline.y.values
+    if pipeline.y is None:
+        st.error("Target dataset is missing.")
     else:
-        st.error("Model target data (y) is missing!")
-        st.stop()
-    
-    # Row 1: Key Relationships
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        st.markdown("**1. Phase Stability: VEC vs Yield Strength**")
-        fig_vec = px.scatter(
-            df, 
-            x="VEC_mean", 
-            y="YS (MPa)", 
-            color="VEC_mean",
-            color_continuous_scale="Viridis",
-            hover_data=df.columns,
-            title="Impact of Valance Electron Concentration"
-        )
-
-        fig_vec.update_layout(height=400)
-        st.plotly_chart(fig_vec, use_container_width=True)
+        df["YS (MPa)"] = pipeline.y.values
         
-    with col2:
-        st.markdown("**2. Temperature vs Strength**")
-        fig_temp = px.scatter(
-            df, 
-            x="Temperature", 
-            y="YS (MPa)", 
-            size="Grain_Size", # if available in dataset mapping
-            color="YS (MPa)",
-            title="Temperature & Grain Size Effects"
+        # Base plotly layout to match screenshots (dark theme, blue points)
+        PLOTLY_THEME = dict(
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="#0d1221",
+            font=dict(family="Space Mono", color="#64748b", size=10),
+            xaxis=dict(gridcolor="#1e293b", zerolinecolor="#1e293b", tickcolor="#64748b"),
+            yaxis=dict(gridcolor="#1e293b", zerolinecolor="#1e293b", tickcolor="#64748b"),
+            margin=dict(t=40, b=40, l=45, r=20),
         )
-        fig_temp.update_layout(height=400)
-        st.plotly_chart(fig_temp, use_container_width=True)
-
-    st.markdown("---")
-
-    # Row 2: Correlation & Distribution
-    c1, c2 = st.columns([1, 1])
-    
-    with c1:
-        st.markdown("**3. Feature Correlations (Heatmap)**")
-        corr = df.corr()
-        fig_corr = px.imshow(
-            corr, 
-            text_auto=True, 
-            aspect="auto",
-            color_continuous_scale="RdBu_r",
-            title="Correlation Matrix"
-        )
-        st.plotly_chart(fig_corr, use_container_width=True)
         
-    with c2:
-        st.markdown("**4. Yield Strength Distribution**")
-        fig_dist = px.histogram(
-            df, 
-            x="YS (MPa)", 
-            nbins=30, 
-            title="Distribution of Yield Strengths in Dataset",
-            color_discrete_sequence=['#4e73df']
-        )
-        st.plotly_chart(fig_dist, use_container_width=True)
+        c1, c2 = st.columns(2, gap="large")
+        with c1:
+            st.markdown('<div class="hea-card"><div class="hea-card-title">VEC vs Yield Strength</div>', unsafe_allow_html=True)
+            fig = px.scatter(df, x="VEC_mean", y="YS (MPa)", color="YS (MPa)", color_continuous_scale=[[0,"#0d1221"],[0.5,"#22d3c8"],[1,"#f59e0b"]], opacity=0.8)
+            fig.update_traces(marker=dict(size=6))
+            fig.update_layout(**PLOTLY_THEME)
+            fig.update_layout(coloraxis_showscale=False)
+            st.plotly_chart(fig, use_container_width=True)
+            st.markdown('</div>', unsafe_allow_html=True)
+            
+        with c2:
+            st.markdown('<div class="hea-card"><div class="hea-card-title">Temperature vs Yield Strength</div>', unsafe_allow_html=True)
+            fig = px.scatter(df, x="Temperature", y="YS (MPa)", color="YS (MPa)", color_continuous_scale=[[0,"#0d1221"],[0.5,"#86efac"],[1,"#f59e0b"]], opacity=0.8)
+            fig.update_traces(marker=dict(size=6))
+            fig.update_layout(**PLOTLY_THEME)
+            fig.update_layout(coloraxis_showscale=False)
+            st.plotly_chart(fig, use_container_width=True)
+            st.markdown('</div>', unsafe_allow_html=True)
+            
+        st.markdown("<hr>", unsafe_allow_html=True)
+        
+        c3, c4 = st.columns(2, gap="large")
+        with c3:
+            st.markdown('<div class="hea-card"><div class="hea-card-title">Yield Strength Distribution</div>', unsafe_allow_html=True)
+            fig = px.histogram(df, x="YS (MPa)", nbins=35, color_discrete_sequence=["#22d3c8"])
+            fig.update_layout(**PLOTLY_THEME)
+            st.plotly_chart(fig, use_container_width=True)
+            st.markdown('</div>', unsafe_allow_html=True)
+            
+        with c4:
+            st.markdown('<div class="hea-card"><div class="hea-card-title">Feature Correlation Matrix</div>', unsafe_allow_html=True)
+            num_cols = [c for c in df.columns if df[c].dtype in [np.float64, np.int64]]
+            fig = px.imshow(df[num_cols].corr(), text_auto=".1f", aspect="auto", color_continuous_scale=[[0,"#fb7185"],[0.5,"#0d1221"],[1,"#22d3c8"]])
+            fig.update_layout(**PLOTLY_THEME)
+            st.plotly_chart(fig, use_container_width=True)
+            st.markdown('</div>', unsafe_allow_html=True)
